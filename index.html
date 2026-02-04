@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Calculadora de finanzas personales y crecimiento patrimonial">
+    <meta name="theme-color" content="#0A0E27">
+
+    <!-- PWA Meta Tags -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+
+    <title>Finanzas Pro</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Botón de instalación PWA -->
+    <div id="installPrompt" class="install-prompt hidden">
+        <div class="install-content">
+            <svg class="install-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+            </svg>
+            <div>
+                <h3>Instalar App</h3>
+                <p>Acceso rápido desde tu pantalla</p>
+            </div>
+            <button id="installBtn" class="btn-install">Instalar</button>
+            <button id="dismissBtn" class="btn-dismiss">&times;</button>
+        </div>
+    </div>
+
+    <!-- Modal para metas -->
+    <div id="modalMeta" class="modal hidden">
+        <div class="modal-overlay"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Nueva Meta Financiera</h3>
+                <button class="modal-close" id="closeModalMeta">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="metaNombre">Nombre de la meta</label>
+                    <input type="text" id="metaNombre" class="input-field" placeholder="Ej: Vacaciones, Auto nuevo...">
+                </div>
+                <div class="form-group">
+                    <label for="metaObjetivo">Monto objetivo</label>
+                    <input type="number" id="metaObjetivo" class="input-field" placeholder="0.00" min="0" step="0.01">
+                </div>
+                <div class="form-group">
+                    <label for="metaActual">Monto actual ahorrado</label>
+                    <input type="number" id="metaActual" class="input-field" placeholder="0.00" min="0" step="0.01">
+                </div>
+                <div class="form-group">
+                    <label>Selecciona un icono</label>
+                    <div class="icon-selector" id="iconSelector">
+                        <button type="button" class="icon-option selected" data-icon="🎯">🎯</button>
+                        <button type="button" class="icon-option" data-icon="✈️">✈️</button>
+                        <button type="button" class="icon-option" data-icon="🚗">🚗</button>
+                        <button type="button" class="icon-option" data-icon="🏠">🏠</button>
+                        <button type="button" class="icon-option" data-icon="🎓">🎓</button>
+                        <button type="button" class="icon-option" data-icon="💻">💻</button>
+                        <button type="button" class="icon-option" data-icon="💰">💰</button>
+                        <button type="button" class="icon-option" data-icon="🏆">🏆</button>
+                    </div>
+                </div>
+                <button class="btn-primary" id="guardarMeta">Crear Meta</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-content">
+                <div class="logo">
+                    <div class="logo-icon-container">
+                        <svg viewBox="0 0 40 40" class="logo-icon">
+                            <defs>
+                                <linearGradient id="logoGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" style="stop-color:#FFB800"/>
+                                    <stop offset="100%" style="stop-color:#FF6B00"/>
+                                </linearGradient>
+                            </defs>
+                            <circle cx="20" cy="20" r="18" fill="none" stroke="url(#logoGradient)" stroke-width="2.5"/>
+                            <text x="20" y="26" text-anchor="middle" fill="url(#logoGradient)" font-size="18" font-weight="bold">$</text>
+                        </svg>
+                    </div>
+                    <div class="logo-text">
+                        <h1>Finanzas Pro</h1>
+                        <span class="logo-subtitle">Control total de tu dinero</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Navegación -->
+        <nav class="nav-tabs" id="navTabs">
+            <button class="tab-btn active" data-tab="resumen">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                    <polyline points="9,22 9,12 15,12 15,22"/>
+                </svg>
+                <span>Inicio</span>
+            </button>
+            <button class="tab-btn" data-tab="ingresos">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M12 2v20M17 7l-5-5-5 5"/>
+                </svg>
+                <span>Ingresos</span>
+            </button>
+            <button class="tab-btn" data-tab="gastos">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M12 22V2M7 17l5 5 5-5"/>
+                </svg>
+                <span>Gastos</span>
+            </button>
+            <button class="tab-btn" data-tab="inversiones">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M3 17l6-6 4 4 8-8M21 9v6h-6"/>
+                </svg>
+                <span>Inversiones</span>
+            </button>
+            <button class="tab-btn" data-tab="metas">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <circle cx="12" cy="12" r="10"/>
+                    <circle cx="12" cy="12" r="6"/>
+                    <circle cx="12" cy="12" r="2"/>
+                </svg>
+                <span>Metas</span>
+            </button>
+        </nav>
+
+        <!-- Contenido principal -->
+        <main class="main-content">
+            <!-- Tab: Resumen -->
+            <section id="resumen" class="tab-content active">
+                <!-- Tarjeta Hero Patrimonio -->
+                <div class="hero-card">
+                    <div class="hero-bg"></div>
+                    <div class="hero-content">
+                        <span class="hero-label">Patrimonio Total</span>
+                        <div class="hero-value" id="patrimonioTotal">€0,00</div>
+                        <div class="hero-change positive" id="patrimonioChange">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M18 15l-6-6-6 6"/>
+                            </svg>
+                            <span>+0% este mes</span>
+                        </div>
+                    </div>
+                    <div class="hero-decoration">
+                        <div class="decoration-circle c1"></div>
+                        <div class="decoration-circle c2"></div>
+                        <div class="decoration-circle c3"></div>
+                    </div>
+                </div>
+
+                <!-- Stats Grid -->
+                <div class="stats-grid">
+                    <div class="stat-card glass">
+                        <div class="stat-icon income">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M12 2v20M17 7l-5-5-5 5"/>
+                            </svg>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-label">Ingresos</span>
+                            <span class="stat-value income" id="totalIngresosMes">€0,00</span>
+                        </div>
+                    </div>
+                    <div class="stat-card glass">
+                        <div class="stat-icon expense">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M12 22V2M7 17l5 5 5-5"/>
+                            </svg>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-label">Gastos</span>
+                            <span class="stat-value expense" id="totalGastosMes">€0,00</span>
+                        </div>
+                    </div>
+                    <div class="stat-card glass">
+                        <div class="stat-icon balance">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <rect x="2" y="7" width="20" height="14" rx="2"/>
+                                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+                            </svg>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-label">Balance</span>
+                            <span class="stat-value" id="balanceMensual">€0,00</span>
+                        </div>
+                    </div>
+                    <div class="stat-card glass">
+                        <div class="stat-icon savings">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M19 21V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v16m14 0H5m14 0l2-2M5 21l-2-2"/>
+                                <path d="M12 9v4m-2-2h4"/>
+                            </svg>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-label">Ahorro (10%)</span>
+                            <span class="stat-value savings" id="ahorroMensual">€0,00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Gráfico de Crecimiento -->
+                <div class="chart-section">
+                    <div class="section-header">
+                        <h2 class="section-title">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
+                                <polyline points="17 6 23 6 23 12"/>
+                            </svg>
+                            Evolución del Patrimonio
+                        </h2>
+                    </div>
+                    <div class="chart-container growth-chart">
+                        <canvas id="growthChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Fondos -->
+                <div class="funds-section">
+                    <h2 class="section-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <rect x="2" y="4" width="20" height="16" rx="2"/>
+                            <path d="M2 10h20"/>
+                        </svg>
+                        Mis Fondos
+                    </h2>
+                    <div class="funds-grid">
+                        <div class="fund-card">
+                            <div class="fund-header">
+                                <span class="fund-icon emergency">🛡️</span>
+                                <div class="fund-info">
+                                    <h3>Fondo de Emergencia</h3>
+                                    <span class="fund-target">Meta: <span id="objetivoFondo">€0,00</span></span>
+                                </div>
+                            </div>
+                            <div class="fund-value" id="fondoEmergencia">€0,00</div>
+                            <div class="fund-progress">
+                                <div class="progress-bar-modern">
+                                    <div class="progress-fill-modern" id="progresoFondo"></div>
+                                </div>
+                                <span class="progress-percent" id="porcentajeFondoEmergencia">0%</span>
+                            </div>
+                        </div>
+                        <div class="fund-card">
+                            <div class="fund-header">
+                                <span class="fund-icon liquidity">💵</span>
+                                <div class="fund-info">
+                                    <h3>Liquidez</h3>
+                                    <span class="fund-target">Disponible inmediato</span>
+                                </div>
+                            </div>
+                            <div class="fund-value" id="liquidez">€0,00</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Gráfico de Distribución -->
+                <div class="chart-section">
+                    <h2 class="section-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/>
+                            <path d="M22 12A10 10 0 0 0 12 2v10z"/>
+                        </svg>
+                        Distribución Patrimonial
+                    </h2>
+                    <div class="chart-container-donut">
+                        <canvas id="patrimonioChart"></canvas>
+                        <div class="chart-center-label">
+                            <span class="center-value" id="chartCenterValue">€0</span>
+                            <span class="center-text">Total</span>
+                        </div>
+                    </div>
+                    <div class="chart-legend" id="chartLegend"></div>
+                </div>
+            </section>
+
+            <!-- Tab: Ingresos -->
+            <section id="ingresos" class="tab-content">
+                <div class="form-section glass-card">
+                    <h2>💰 Ingresos Mensuales</h2>
+
+                    <div class="form-group">
+                        <label for="sueldoMensual">Sueldo Mensual Neto</label>
+                        <div class="input-with-icon">
+                            <span class="input-icon">€</span>
+                            <input type="number" id="sueldoMensual" class="input-field" placeholder="0,00" min="0" step="0.01">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="ingresosExtra">Ingresos Extra</label>
+                        <div class="input-with-icon">
+                            <span class="input-icon">€</span>
+                            <input type="number" id="ingresosExtra" class="input-field" placeholder="0,00" min="0" step="0.01">
+                        </div>
+                    </div>
+
+                    <div class="total-display">
+                        <span class="total-label">Total Ingresos</span>
+                        <span class="total-value income" id="totalIngresos">€0,00</span>
+                    </div>
+
+                    <button class="btn-primary" id="saveIngresos">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                            <polyline points="17 21 17 13 7 13 7 21"/>
+                            <polyline points="7 3 7 8 15 8"/>
+                        </svg>
+                        Guardar Ingresos
+                    </button>
+                </div>
+            </section>
+
+            <!-- Tab: Gastos -->
+            <section id="gastos" class="tab-content">
+                <div class="form-section glass-card">
+                    <h2>📊 Gastos Mensuales</h2>
+
+                    <div class="form-group">
+                        <label for="gastosFijos">Gastos Fijos (Alquiler, servicios, etc.)</label>
+                        <div class="input-with-icon">
+                            <span class="input-icon">€</span>
+                            <input type="number" id="gastosFijos" class="input-field" placeholder="0,00" min="0" step="0.01">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="gastosVariables">Gastos Variables (Comida, ocio, etc.)</label>
+                        <div class="input-with-icon">
+                            <span class="input-icon">€</span>
+                            <input type="number" id="gastosVariables" class="input-field" placeholder="0,00" min="0" step="0.01">
+                        </div>
+                    </div>
+
+                    <div class="total-display danger">
+                        <span class="total-label">Total Gastos</span>
+                        <span class="total-value expense" id="totalGastos">€0,00</span>
+                    </div>
+
+                    <button class="btn-primary" id="saveGastos">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                            <polyline points="17 21 17 13 7 13 7 21"/>
+                            <polyline points="7 3 7 8 15 8"/>
+                        </svg>
+                        Guardar Gastos
+                    </button>
+                </div>
+
+                <div class="info-box glass-card">
+                    <div class="info-header">
+                        <span class="info-icon">⚙️</span>
+                        <h3>Configuración del Ahorro</h3>
+                    </div>
+                    <p>Se aplica automáticamente el 10% de ahorro sobre el balance mensual positivo.</p>
+                    <div class="distribution-config">
+                        <div class="distribution-item">
+                            <label for="porcentajeFondo">Fondo Emergencia</label>
+                            <div class="input-percent">
+                                <input type="number" id="porcentajeFondo" class="input-small" value="50" min="0" max="100">
+                                <span>%</span>
+                            </div>
+                        </div>
+                        <div class="distribution-item">
+                            <label for="porcentajeInversion">Inversión</label>
+                            <div class="input-percent">
+                                <input type="number" id="porcentajeInversion" class="input-small" value="50" min="0" max="100">
+                                <span>%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Configuración de Fondos -->
+                <div class="form-section glass-card">
+                    <h2>🏦 Ajustar Fondos Manualmente</h2>
+
+                    <div class="form-group">
+                        <label for="inputFondoEmergencia">Fondo de Emergencia</label>
+                        <div class="input-with-icon">
+                            <span class="input-icon">€</span>
+                            <input type="number" id="inputFondoEmergencia" class="input-field" placeholder="0,00" min="0" step="0.01">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="inputLiquidez">Liquidez Disponible</label>
+                        <div class="input-with-icon">
+                            <span class="input-icon">€</span>
+                            <input type="number" id="inputLiquidez" class="input-field" placeholder="0,00" min="0" step="0.01">
+                        </div>
+                    </div>
+
+                    <button class="btn-secondary" id="guardarFondos">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                        </svg>
+                        Actualizar Fondos
+                    </button>
+                </div>
+            </section>
+
+            <!-- Tab: Inversiones -->
+            <section id="inversiones" class="tab-content">
+                <div class="investment-header-section">
+                    <div class="investment-summary-card glass-card">
+                        <div class="summary-item">
+                            <span class="summary-label">Total Invertido</span>
+                            <span class="summary-value" id="totalInvertido">€0,00</span>
+                        </div>
+                        <div class="summary-divider"></div>
+                        <div class="summary-item">
+                            <span class="summary-label">Valor Actual</span>
+                            <span class="summary-value highlight" id="valorActualInversiones">€0,00</span>
+                        </div>
+                        <div class="summary-divider"></div>
+                        <div class="summary-item">
+                            <span class="summary-label">Rentabilidad</span>
+                            <span class="summary-value profit" id="rentabilidadTotal">+0,00%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <h2 class="section-title investments-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M3 17l6-6 4 4 8-8M21 9v6h-6"/>
+                    </svg>
+                    Mi Portafolio
+                </h2>
+
+                <div class="investment-grid">
+                    <div class="investment-card modern btc-card">
+                        <div class="investment-header">
+                            <div class="crypto-icon-wrapper btc">₿</div>
+                            <div class="investment-title">
+                                <h3>Bitcoin</h3>
+                                <span class="investment-ticker">BTC</span>
+                            </div>
+                        </div>
+                        <div class="investment-body">
+                            <div class="form-group">
+                                <label>Capital Invertido</label>
+                                <input type="number" id="btcCapital" class="input-field" placeholder="0,00" min="0" step="0.01">
+                            </div>
+                            <div class="form-group">
+                                <label>Valor Actual</label>
+                                <input type="number" id="btcValor" class="input-field" placeholder="0,00" min="0" step="0.01">
+                            </div>
+                        </div>
+                        <div class="investment-profit-display" id="btcProfit">+0,00%</div>
+                    </div>
+
+                    <div class="investment-card modern eth-card">
+                        <div class="investment-header">
+                            <div class="crypto-icon-wrapper eth">Ξ</div>
+                            <div class="investment-title">
+                                <h3>Ethereum</h3>
+                                <span class="investment-ticker">ETH</span>
+                            </div>
+                        </div>
+                        <div class="investment-body">
+                            <div class="form-group">
+                                <label>Capital Invertido</label>
+                                <input type="number" id="ethCapital" class="input-field" placeholder="0,00" min="0" step="0.01">
+                            </div>
+                            <div class="form-group">
+                                <label>Valor Actual</label>
+                                <input type="number" id="ethValor" class="input-field" placeholder="0,00" min="0" step="0.01">
+                            </div>
+                        </div>
+                        <div class="investment-profit-display" id="ethProfit">+0,00%</div>
+                    </div>
+
+                    <div class="investment-card modern sp500-card">
+                        <div class="investment-header">
+                            <div class="crypto-icon-wrapper sp500">📈</div>
+                            <div class="investment-title">
+                                <h3>S&P 500</h3>
+                                <span class="investment-ticker">SPX</span>
+                            </div>
+                        </div>
+                        <div class="investment-body">
+                            <div class="form-group">
+                                <label>Capital Invertido</label>
+                                <input type="number" id="sp500Capital" class="input-field" placeholder="0,00" min="0" step="0.01">
+                            </div>
+                            <div class="form-group">
+                                <label>Valor Actual</label>
+                                <input type="number" id="sp500Valor" class="input-field" placeholder="0,00" min="0" step="0.01">
+                            </div>
+                        </div>
+                        <div class="investment-profit-display" id="sp500Profit">+0,00%</div>
+                    </div>
+
+                    <div class="investment-card modern gold-card">
+                        <div class="investment-header">
+                            <div class="crypto-icon-wrapper gold">🏆</div>
+                            <div class="investment-title">
+                                <h3>Oro</h3>
+                                <span class="investment-ticker">XAU</span>
+                            </div>
+                        </div>
+                        <div class="investment-body">
+                            <div class="form-group">
+                                <label>Capital Invertido</label>
+                                <input type="number" id="oroCapital" class="input-field" placeholder="0,00" min="0" step="0.01">
+                            </div>
+                            <div class="form-group">
+                                <label>Valor Actual</label>
+                                <input type="number" id="oroValor" class="input-field" placeholder="0,00" min="0" step="0.01">
+                            </div>
+                        </div>
+                        <div class="investment-profit-display" id="oroProfit">+0,00%</div>
+                    </div>
+                </div>
+
+                <button class="btn-primary" id="saveInversiones">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                        <polyline points="17 21 17 13 7 13 7 21"/>
+                        <polyline points="7 3 7 8 15 8"/>
+                    </svg>
+                    Guardar Inversiones
+                </button>
+            </section>
+
+            <!-- Tab: Metas -->
+            <section id="metas" class="tab-content">
+                <div class="metas-header">
+                    <h2 class="section-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <circle cx="12" cy="12" r="10"/>
+                            <circle cx="12" cy="12" r="6"/>
+                            <circle cx="12" cy="12" r="2"/>
+                        </svg>
+                        Mis Metas Financieras
+                    </h2>
+                    <button class="btn-add" id="btnNuevaMeta">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path d="M12 5v14M5 12h14"/>
+                        </svg>
+                        Nueva Meta
+                    </button>
+                </div>
+
+                <div class="goals-grid" id="listaMetasContainer">
+                    <div class="empty-state" id="emptyMetas">
+                        <div class="empty-icon">🎯</div>
+                        <h3>Sin metas todavía</h3>
+                        <p>Crea tu primera meta financiera y comienza a ahorrar con propósito</p>
+                        <button class="btn-secondary" id="btnPrimeraMeta">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M12 5v14M5 12h14"/>
+                            </svg>
+                            Crear mi primera meta
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="app-footer">
+            <p>Finanzas Pro v2.0 | Tus datos se guardan localmente</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
