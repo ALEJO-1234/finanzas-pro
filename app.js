@@ -11,23 +11,19 @@ let appData = {
         fijos: 0,
         variables: 0
     },
-    configuracion: {
-        porcentajeFondo: 50,
-        porcentajeInversion: 50,
-        ahorroAutomatico: 10
-    },
+    configuracion: {},
     fondos: {
         emergencia: 0,
         liquidez: 0
     },
-    inversiones: {
-        bitcoin: { capital: 0, valorActual: 0 },
-        ethereum: { capital: 0, valorActual: 0 },
-        sp500: { capital: 0, valorActual: 0 },
-        oro: { capital: 0, valorActual: 0 }
+    inversiones: [],
+    bitcoin: {
+        compras: []
     },
     metas: [],
-    historialPatrimonio: []
+    historialPatrimonio: [],
+    gastosDetalle: [],
+    categoriasPersonalizadas: []
 };
 
 // ===== FUNCIONES DE ALMACENAMIENTO =====
@@ -40,6 +36,14 @@ function loadData() {
             // Asegurar que existan las nuevas propiedades
             if (!appData.metas) appData.metas = [];
             if (!appData.historialPatrimonio) appData.historialPatrimonio = [];
+            if (!appData.gastosDetalle) appData.gastosDetalle = [];
+            if (!appData.categoriasPersonalizadas) appData.categoriasPersonalizadas = [];
+            if (!appData.bitcoin) appData.bitcoin = { compras: [] };
+            if (!appData.bitcoin.compras) appData.bitcoin.compras = [];
+            // Migrar inversiones del formato antiguo al nuevo
+            if (appData.inversiones && !Array.isArray(appData.inversiones)) {
+                appData.inversiones = [];
+            }
             console.log('Datos cargados correctamente');
         } catch (e) {
             console.error('Error al cargar datos:', e);
@@ -86,10 +90,16 @@ function actualizarHistorialPatrimonio() {
 
 // ===== NOTIFICACIONES =====
 function showNotification(message, type = 'success') {
+    document.querySelectorAll('.notification').forEach(n => n.remove());
+
     const notification = document.createElement('div');
     notification.className = `notification ${type}`;
-    notification.textContent = message;
 
+    const icon = type === 'success'
+        ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>';
+
+    notification.innerHTML = `${icon}<span>${message}</span>`;
     document.body.appendChild(notification);
 
     setTimeout(() => {
@@ -98,63 +108,101 @@ function showNotification(message, type = 'success') {
     }, 2500);
 }
 
+// ===== ANIMACIÓN DE VALORES =====
+function animateValue(element, newValue, isCurrency = true) {
+    const prevValue = parseFloat(element.dataset.animValue) || 0;
+    element.dataset.animValue = newValue;
+
+    if (Math.abs(prevValue - newValue) < 0.01) {
+        element.textContent = isCurrency ? formatCurrency(newValue) : `${newValue.toFixed(0)}%`;
+        return;
+    }
+
+    const duration = 500;
+    const startTime = performance.now();
+
+    function update(currentTime) {
+        const elapsed = currentTime - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = prevValue + (newValue - prevValue) * eased;
+        element.textContent = isCurrency ? formatCurrency(current) : `${current.toFixed(0)}%`;
+        if (progress < 1) requestAnimationFrame(update);
+    }
+    requestAnimationFrame(update);
+}
+
+// ===== BUTTON LOADING =====
+function withLoading(btn, callback) {
+    const originalHTML = btn.innerHTML;
+    btn.innerHTML = '<span class="btn-spinner"></span> Guardando...';
+    btn.disabled = true;
+    btn.classList.add('btn-loading');
+
+    setTimeout(() => {
+        callback();
+        btn.innerHTML = originalHTML;
+        btn.disabled = false;
+        btn.classList.remove('btn-loading');
+    }, 400);
+}
+
 // ===== CÁLCULOS FINANCIEROS =====
 function calcularTotalIngresos() {
     return appData.ingresos.sueldo + appData.ingresos.extras;
 }
 
 function calcularTotalGastos() {
-    return appData.gastos.fijos + appData.gastos.variables;
+    const fijos = appData.gastos.fijos + appData.gastos.variables;
+    const detalle = calcularTotalGastosDetalle();
+    return fijos + detalle;
+}
+
+function calcularTotalGastosDetalle() {
+    const mesActual = getMesActual();
+    return appData.gastosDetalle
+        .filter(g => g.mes === mesActual)
+        .reduce((sum, g) => sum + g.monto, 0);
+}
+
+function getMesActual() {
+    const hoy = new Date();
+    return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function getCategoriasMap() {
+    const categorias = {
+        'alquiler': { emoji: '🏠', nombre: 'Alquiler' },
+        'servicios': { emoji: '💡', nombre: 'Servicios' },
+        'gasolina': { emoji: '⛽', nombre: 'Gasolina' },
+        'alimentacion': { emoji: '🛒', nombre: 'Alimentación' },
+        'transporte': { emoji: '🚌', nombre: 'Transporte' },
+        'ocio': { emoji: '🎮', nombre: 'Ocio' },
+        'ropa': { emoji: '👕', nombre: 'Ropa' },
+        'salud': { emoji: '💊', nombre: 'Salud' },
+        'educacion': { emoji: '📚', nombre: 'Educación' },
+        'suscripciones': { emoji: '📱', nombre: 'Suscripciones' },
+        'otros': { emoji: '📦', nombre: 'Otros' }
+    };
+    // Agregar categorías personalizadas
+    appData.categoriasPersonalizadas.forEach(cat => {
+        categorias[cat.id] = { emoji: '🏷️', nombre: cat.nombre };
+    });
+    return categorias;
 }
 
 function calcularBalanceMensual() {
     return calcularTotalIngresos() - calcularTotalGastos();
 }
 
-function calcularAhorroMensual() {
-    const balance = calcularBalanceMensual();
-    if (balance > 0) {
-        return balance * (appData.configuracion.ahorroAutomatico / 100);
-    }
-    return 0;
-}
-
-function calcularObjetivoFondoEmergencia() {
-    return calcularTotalGastos() * 3; // 3 meses de gastos
-}
-
-function calcularTotalInvertido() {
-    let total = 0;
-    for (let inv in appData.inversiones) {
-        total += appData.inversiones[inv].capital;
-    }
-    return total;
-}
-
-function calcularValorActualInversiones() {
-    let total = 0;
-    for (let inv in appData.inversiones) {
-        total += appData.inversiones[inv].valorActual;
-    }
-    return total;
+function calcularTotalInversiones() {
+    return appData.inversiones.reduce((sum, inv) => sum + inv.monto, 0);
 }
 
 function calcularPatrimonioTotal() {
     return appData.fondos.emergencia +
            appData.fondos.liquidez +
-           calcularValorActualInversiones();
-}
-
-function calcularRentabilidadTotal() {
-    const invertido = calcularTotalInvertido();
-    const actual = calcularValorActualInversiones();
-    if (invertido === 0) return 0;
-    return ((actual - invertido) / invertido) * 100;
-}
-
-function calcularPorcentajeProfit(capital, valorActual) {
-    if (capital === 0) return 0;
-    return ((valorActual - capital) / capital) * 100;
+           calcularTotalInversiones();
 }
 
 // ===== FORMATEO =====
@@ -193,7 +241,7 @@ function formatPercent(value) {
 function updateResumen() {
     // Patrimonio total
     const patrimonioTotal = calcularPatrimonioTotal();
-    document.getElementById('patrimonioTotal').textContent = formatCurrency(patrimonioTotal);
+    animateValue(document.getElementById('patrimonioTotal'), patrimonioTotal);
 
     // Calcular cambio mensual
     const historial = appData.historialPatrimonio;
@@ -214,29 +262,17 @@ function updateResumen() {
     const totalIngresos = calcularTotalIngresos();
     const totalGastos = calcularTotalGastos();
     const balance = calcularBalanceMensual();
-    const ahorro = calcularAhorroMensual();
 
-    document.getElementById('totalIngresosMes').textContent = formatCurrency(totalIngresos);
-    document.getElementById('totalGastosMes').textContent = formatCurrency(totalGastos);
+    animateValue(document.getElementById('totalIngresosMes'), totalIngresos);
+    animateValue(document.getElementById('totalGastosMes'), totalGastos);
 
     const balanceEl = document.getElementById('balanceMensual');
-    balanceEl.textContent = formatCurrency(balance);
+    animateValue(balanceEl, balance);
     balanceEl.className = `stat-value ${balance >= 0 ? '' : 'expense'}`;
 
-    document.getElementById('ahorroMensual').textContent = formatCurrency(ahorro);
-
     // Fondos
-    const fondoEmergencia = appData.fondos.emergencia;
-    const objetivoFondo = calcularObjetivoFondoEmergencia();
-
-    document.getElementById('fondoEmergencia').textContent = formatCurrency(fondoEmergencia);
-    document.getElementById('objetivoFondo').textContent = formatCurrency(objetivoFondo);
-    document.getElementById('liquidez').textContent = formatCurrency(appData.fondos.liquidez);
-
-    // Progreso fondo emergencia
-    const progresoFondo = objetivoFondo > 0 ? (fondoEmergencia / objetivoFondo) * 100 : 0;
-    document.getElementById('progresoFondo').style.width = `${Math.min(progresoFondo, 100)}%`;
-    document.getElementById('porcentajeFondoEmergencia').textContent = `${Math.min(progresoFondo, 100).toFixed(0)}%`;
+    animateValue(document.getElementById('fondoEmergencia'), appData.fondos.emergencia);
+    animateValue(document.getElementById('liquidez'), appData.fondos.liquidez);
 
     // Actualizar gráficos
     updateGrowthChart();
@@ -254,38 +290,165 @@ function updateGastos() {
     document.getElementById('gastosVariables').value = appData.gastos.variables || '';
     document.getElementById('totalGastos').textContent = formatCurrency(calcularTotalGastos());
 
-    document.getElementById('porcentajeFondo').value = appData.configuracion.porcentajeFondo;
-    document.getElementById('porcentajeInversion').value = appData.configuracion.porcentajeInversion;
-
     document.getElementById('inputFondoEmergencia').value = appData.fondos.emergencia || '';
     document.getElementById('inputLiquidez').value = appData.fondos.liquidez || '';
+
+    // Set default date to today
+    const fechaInput = document.getElementById('gastoFecha');
+    if (fechaInput && !fechaInput.value) {
+        fechaInput.value = new Date().toISOString().split('T')[0];
+    }
+
+    // Load custom categories into select
+    loadCustomCategories();
+
+    // Update detail views
+    updateResumenCategorias();
+    updateListaGastos();
+}
+
+function loadCustomCategories() {
+    const select = document.getElementById('gastoCategoria');
+    select.querySelectorAll('option[data-custom]').forEach(opt => opt.remove());
+
+    appData.categoriasPersonalizadas.forEach(cat => {
+        const option = document.createElement('option');
+        option.value = cat.id;
+        option.textContent = '\u{1F3F7}\uFE0F ' + cat.nombre;
+        option.dataset.custom = 'true';
+        select.appendChild(option);
+    });
+}
+
+function updateResumenCategorias() {
+    const container = document.getElementById('resumenCategorias');
+    const mesActual = getMesActual();
+    const gastosMes = appData.gastosDetalle.filter(g => g.mes === mesActual);
+
+    if (gastosMes.length === 0) {
+        container.innerHTML = '<div class="empty-state small"><p>No hay gastos registrados este mes</p></div>';
+        return;
+    }
+
+    const categorias = getCategoriasMap();
+    const porCategoria = {};
+
+    gastosMes.forEach(g => {
+        if (!porCategoria[g.categoria]) {
+            porCategoria[g.categoria] = { total: 0, count: 0 };
+        }
+        porCategoria[g.categoria].total += g.monto;
+        porCategoria[g.categoria].count++;
+    });
+
+    const totalMes = gastosMes.reduce((sum, g) => sum + g.monto, 0);
+
+    container.innerHTML = Object.entries(porCategoria)
+        .sort((a, b) => b[1].total - a[1].total)
+        .map(([cat, data]) => {
+            const info = categorias[cat] || { emoji: '\u{1F4E6}', nombre: cat };
+            const porcentaje = totalMes > 0 ? (data.total / totalMes * 100) : 0;
+            return `
+                <div class="category-item">
+                    <div class="category-left">
+                        <span class="category-emoji">${info.emoji}</span>
+                        <div>
+                            <span class="category-name">${info.nombre}</span>
+                            <span class="category-count">${data.count} gasto${data.count > 1 ? 's' : ''}</span>
+                        </div>
+                    </div>
+                    <span class="category-amount">-${formatCurrency(data.total)}</span>
+                </div>
+                <div class="category-bar">
+                    <div class="category-bar-fill" style="width: ${porcentaje}%"></div>
+                </div>
+            `;
+        }).join('');
+}
+
+function updateListaGastos() {
+    const container = document.getElementById('listaGastos');
+    const filtro = document.getElementById('filtroMesGastos').value;
+    const categorias = getCategoriasMap();
+
+    let gastos = appData.gastosDetalle.map((g, index) => ({ ...g, _index: index }));
+
+    if (filtro === 'actual') {
+        const mesActual = getMesActual();
+        gastos = gastos.filter(g => g.mes === mesActual);
+    }
+
+    gastos.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+
+    if (gastos.length === 0) {
+        container.innerHTML = '<div class="empty-state small"><p>Sin gastos registrados</p></div>';
+        return;
+    }
+
+    container.innerHTML = gastos.map(g => {
+        const info = categorias[g.categoria] || { emoji: '\u{1F4E6}', nombre: g.categoria };
+        const fecha = new Date(g.fecha).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' });
+        return `
+            <div class="gasto-item">
+                <div class="gasto-left">
+                    <span class="gasto-emoji">${info.emoji}</span>
+                    <div class="gasto-info">
+                        <span class="gasto-desc">${g.descripcion || info.nombre}</span>
+                        <span class="gasto-meta">${info.nombre} \u00B7 ${fecha}</span>
+                    </div>
+                </div>
+                <div class="gasto-right">
+                    <span class="gasto-amount">-${formatCurrency(g.monto)}</span>
+                    <button class="gasto-delete" onclick="eliminarGasto(${g._index})" title="Eliminar">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 6L6 18M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
 }
 
 function updateInversiones() {
-    const inversiones = ['bitcoin', 'ethereum', 'sp500', 'oro'];
-    const prefijos = ['btc', 'eth', 'sp500', 'oro'];
+    animateValue(document.getElementById('totalInvertido'), calcularTotalInversiones());
 
-    inversiones.forEach((inv, index) => {
-        const prefijo = prefijos[index];
-        const data = appData.inversiones[inv];
+    const container = document.getElementById('listaInversiones');
+    const empty = document.getElementById('emptyInversiones');
 
-        document.getElementById(`${prefijo}Capital`).value = data.capital || '';
-        document.getElementById(`${prefijo}Valor`).value = data.valorActual || '';
+    if (appData.inversiones.length === 0) {
+        container.innerHTML = '';
+        if (empty) container.appendChild(empty);
+        if (empty) empty.style.display = 'block';
+        return;
+    }
 
-        const profit = calcularPorcentajeProfit(data.capital, data.valorActual);
-        const profitEl = document.getElementById(`${prefijo}Profit`);
-        profitEl.textContent = formatPercent(profit);
-        profitEl.className = `investment-profit-display ${profit >= 0 ? '' : 'negative'}`;
-    });
-
-    document.getElementById('totalInvertido').textContent = formatCurrency(calcularTotalInvertido());
-    document.getElementById('valorActualInversiones').textContent = formatCurrency(calcularValorActualInversiones());
-
-    const rentabilidad = calcularRentabilidadTotal();
-    const rentEl = document.getElementById('rentabilidadTotal');
-    rentEl.textContent = formatPercent(rentabilidad);
-    rentEl.className = `summary-value ${rentabilidad >= 0 ? 'profit' : 'expense'}`;
+    container.innerHTML = appData.inversiones.map((inv, index) => `
+        <div class="inv-card">
+            <div class="inv-card-left">
+                <div class="inv-card-symbol">${inv.simbolo}</div>
+                <span class="inv-card-name">${inv.nombre}</span>
+            </div>
+            <div class="inv-card-right">
+                <span class="inv-card-monto">${inv.simbolo}${inv.monto.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                <button class="inv-card-delete" onclick="eliminarInversion(${index})" title="Eliminar">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M18 6L6 18M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    `).join('');
 }
+
+window.eliminarInversion = function(index) {
+    if (confirm('\u00BFEliminar esta inversi\u00F3n?')) {
+        appData.inversiones.splice(index, 1);
+        saveData();
+        updateInversiones();
+        updateResumen();
+    }
+};
 
 function updateMetas() {
     const container = document.getElementById('listaMetasContainer');
@@ -308,7 +471,7 @@ function updateMetas() {
                         <span class="goal-icon">${meta.icono}</span>
                         <span class="goal-name">${meta.nombre}</span>
                     </div>
-                    <button class="goal-delete" onclick="eliminarMeta(${index})" title="Eliminar meta">
+                    <button class="goal-delete" onclick="eliminarMeta(${index})" title="Eliminar objetivo">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
                         </svg>
@@ -339,11 +502,75 @@ function updateMetas() {
     }).join('');
 }
 
+function updateBitcoin() {
+    const compras = appData.bitcoin.compras;
+
+    const totalBTC = compras.reduce((sum, c) => sum + c.cantidadBTC, 0);
+    const totalUSD = compras.reduce((sum, c) => sum + c.montoUSD, 0);
+    const precioPromedio = totalBTC > 0 ? totalUSD / totalBTC : 0;
+
+    document.getElementById('totalBTC').textContent = totalBTC.toFixed(8);
+    document.getElementById('totalBTCusd').textContent = '$' + totalUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('precioPromedioBTC').textContent = '$' + precioPromedio.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    // Set default date
+    const fechaInput = document.getElementById('btcFecha');
+    if (fechaInput && !fechaInput.value) {
+        fechaInput.value = new Date().toISOString().split('T')[0];
+    }
+
+    // Render list
+    const container = document.getElementById('listaBTCcompras');
+
+    if (compras.length === 0) {
+        container.innerHTML = '<div class="empty-state small"><p>Sin compras registradas</p></div>';
+        return;
+    }
+
+    const sorted = compras.map((c, i) => ({ ...c, _index: i })).sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+
+    container.innerHTML = sorted.map(c => {
+        const fecha = new Date(c.fecha).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
+        const precioUnit = c.cantidadBTC > 0 ? (c.montoUSD / c.cantidadBTC) : 0;
+        return `
+            <div class="btc-compra-item">
+                <div class="btc-compra-left">
+                    <span class="btc-compra-icon">\u20BF</span>
+                    <div class="btc-compra-info">
+                        <span class="btc-compra-cantidad">${c.cantidadBTC.toFixed(8)} BTC</span>
+                        <span class="btc-compra-meta">${fecha}</span>
+                    </div>
+                </div>
+                <div class="btc-compra-right">
+                    <div>
+                        <span class="btc-compra-usd">$${c.montoUSD.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                        <span class="btc-compra-precio">@ $${precioUnit.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                    <button class="btc-compra-delete" onclick="eliminarBTCcompra(${c._index})" title="Eliminar">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 6L6 18M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+window.eliminarBTCcompra = function(index) {
+    if (confirm('\u00BFEliminar esta compra?')) {
+        appData.bitcoin.compras.splice(index, 1);
+        saveData();
+        updateBitcoin();
+    }
+};
+
 function updateAll() {
     updateResumen();
     updateIngresos();
     updateGastos();
     updateInversiones();
+    updateBitcoin();
     updateMetas();
 }
 
@@ -501,7 +728,7 @@ function updateDonutChart() {
     // Datos
     const fondoEmergencia = appData.fondos.emergencia;
     const liquidez = appData.fondos.liquidez;
-    const inversiones = calcularValorActualInversiones();
+    const inversiones = calcularTotalInversiones();
     const total = fondoEmergencia + liquidez + inversiones;
 
     // Actualizar centro
@@ -527,7 +754,7 @@ function updateDonutChart() {
 
     // Datos para el gráfico
     const data = [
-        { label: 'Fondo Emergencia', value: fondoEmergencia, color: '#F59E0B' },
+        { label: 'Fondo Liquidez', value: fondoEmergencia, color: '#F59E0B' },
         { label: 'Liquidez', value: liquidez, color: '#10B981' },
         { label: 'Inversiones', value: inversiones, color: '#6366F1' }
     ].filter(item => item.value > 0);
@@ -603,52 +830,183 @@ function setupTabs() {
 // ===== MANEJO DE FORMULARIOS =====
 function setupFormHandlers() {
     // Ingresos
-    document.getElementById('saveIngresos').addEventListener('click', () => {
-        appData.ingresos.sueldo = parseFloat(document.getElementById('sueldoMensual').value) || 0;
-        appData.ingresos.extras = parseFloat(document.getElementById('ingresosExtra').value) || 0;
-        saveData();
-        updateAll();
+    document.getElementById('saveIngresos').addEventListener('click', function() {
+        withLoading(this, () => {
+            appData.ingresos.sueldo = parseFloat(document.getElementById('sueldoMensual').value) || 0;
+            appData.ingresos.extras = parseFloat(document.getElementById('ingresosExtra').value) || 0;
+            saveData();
+            updateAll();
+        });
     });
 
-    // Gastos
-    document.getElementById('saveGastos').addEventListener('click', () => {
-        appData.gastos.fijos = parseFloat(document.getElementById('gastosFijos').value) || 0;
-        appData.gastos.variables = parseFloat(document.getElementById('gastosVariables').value) || 0;
-        appData.configuracion.porcentajeFondo = parseFloat(document.getElementById('porcentajeFondo').value) || 50;
-        appData.configuracion.porcentajeInversion = parseFloat(document.getElementById('porcentajeInversion').value) || 50;
-        saveData();
-        updateAll();
+    // Gastos fijos
+    document.getElementById('saveGastos').addEventListener('click', function() {
+        withLoading(this, () => {
+            appData.gastos.fijos = parseFloat(document.getElementById('gastosFijos').value) || 0;
+            appData.gastos.variables = parseFloat(document.getElementById('gastosVariables').value) || 0;
+            saveData();
+            updateAll();
+        });
     });
 
     // Fondos
-    document.getElementById('guardarFondos').addEventListener('click', () => {
-        appData.fondos.emergencia = parseFloat(document.getElementById('inputFondoEmergencia').value) || 0;
-        appData.fondos.liquidez = parseFloat(document.getElementById('inputLiquidez').value) || 0;
-        saveData();
-        updateAll();
+    document.getElementById('guardarFondos').addEventListener('click', function() {
+        withLoading(this, () => {
+            appData.fondos.emergencia = parseFloat(document.getElementById('inputFondoEmergencia').value) || 0;
+            appData.fondos.liquidez = parseFloat(document.getElementById('inputLiquidez').value) || 0;
+            saveData();
+            updateAll();
+        });
     });
 
-    // Inversiones
-    document.getElementById('saveInversiones').addEventListener('click', () => {
-        const inversiones = [
-            { nombre: 'bitcoin', prefijo: 'btc' },
-            { nombre: 'ethereum', prefijo: 'eth' },
-            { nombre: 'sp500', prefijo: 'sp500' },
-            { nombre: 'oro', prefijo: 'oro' }
-        ];
+    // Toggle formulario nueva inversión
+    document.getElementById('btnNuevaInversion').addEventListener('click', () => {
+        const form = document.getElementById('formNuevaInversion');
+        form.classList.toggle('hidden');
+    });
 
-        inversiones.forEach(inv => {
-            appData.inversiones[inv.nombre].capital = parseFloat(document.getElementById(`${inv.prefijo}Capital`).value) || 0;
-            appData.inversiones[inv.nombre].valorActual = parseFloat(document.getElementById(`${inv.prefijo}Valor`).value) || 0;
+    // Agregar inversión
+    document.getElementById('addInversion').addEventListener('click', function() {
+        const simbolo = document.getElementById('invSimbolo').value.trim();
+        const nombre = document.getElementById('invNombre').value.trim();
+        const monto = parseFloat(document.getElementById('invMonto').value) || 0;
+
+        if (!simbolo) {
+            showNotification('Ingresa un símbolo ($, €, R$...)', 'error');
+            return;
+        }
+        if (!nombre) {
+            showNotification('Ingresa un nombre', 'error');
+            return;
+        }
+        if (monto <= 0) {
+            showNotification('Ingresa un monto válido', 'error');
+            return;
+        }
+
+        appData.inversiones.push({ simbolo, nombre, monto });
+
+        document.getElementById('invSimbolo').value = '';
+        document.getElementById('invNombre').value = '';
+        document.getElementById('invMonto').value = '';
+        document.getElementById('formNuevaInversion').classList.add('hidden');
+
+        saveData();
+        updateInversiones();
+        updateResumen();
+        showNotification('Inversión agregada', 'success');
+    });
+
+    // Agregar gasto detallado
+    document.getElementById('addGasto').addEventListener('click', function() {
+        const categoria = document.getElementById('gastoCategoria').value;
+        const descripcion = document.getElementById('gastoDescripcion').value.trim();
+        const monto = parseFloat(document.getElementById('gastoMonto').value) || 0;
+        const fechaInput = document.getElementById('gastoFecha');
+        const fecha = fechaInput.value || new Date().toISOString().split('T')[0];
+
+        if (monto <= 0) {
+            showNotification('Ingresa un monto válido', 'error');
+            return;
+        }
+
+        const fechaObj = new Date(fecha);
+        const mes = `${fechaObj.getFullYear()}-${String(fechaObj.getMonth() + 1).padStart(2, '0')}`;
+        const categoriasMap = getCategoriasMap();
+
+        appData.gastosDetalle.push({
+            categoria,
+            descripcion: descripcion || (categoriasMap[categoria] ? categoriasMap[categoria].nombre : categoria),
+            monto,
+            fecha,
+            mes
         });
+
+        // Limpiar formulario
+        document.getElementById('gastoDescripcion').value = '';
+        document.getElementById('gastoMonto').value = '';
+        fechaInput.value = new Date().toISOString().split('T')[0];
 
         saveData();
         updateAll();
+        showNotification('Gasto registrado', 'success');
+    });
+
+    // Agregar categoría personalizada
+    document.getElementById('btnAgregarCategoria').addEventListener('click', () => {
+        const input = document.getElementById('nuevaCategoriaInput');
+        const nombre = input.value.trim();
+
+        if (!nombre) {
+            showNotification('Ingresa un nombre para la categoría', 'error');
+            return;
+        }
+
+        const id = nombre.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_áéíóúñ]/g, '');
+
+        if (appData.categoriasPersonalizadas.some(c => c.id === id)) {
+            showNotification('Esta categoría ya existe', 'error');
+            return;
+        }
+
+        appData.categoriasPersonalizadas.push({ id, nombre });
+
+        const select = document.getElementById('gastoCategoria');
+        const option = document.createElement('option');
+        option.value = id;
+        option.textContent = '\u{1F3F7}\uFE0F ' + nombre;
+        option.dataset.custom = 'true';
+        select.appendChild(option);
+        select.value = id;
+
+        input.value = '';
+        saveData();
+        showNotification('Categoría "' + nombre + '" creada', 'success');
+    });
+
+    // Filtro de gastos por mes
+    document.getElementById('filtroMesGastos').addEventListener('change', () => {
+        updateListaGastos();
+    });
+
+    // Registrar compra Bitcoin
+    document.getElementById('addBTCcompra').addEventListener('click', function() {
+        const fecha = document.getElementById('btcFecha').value || new Date().toISOString().split('T')[0];
+        const cantidadBTC = parseFloat(document.getElementById('btcCantidad').value) || 0;
+        const montoUSD = parseFloat(document.getElementById('btcMontoUSD').value) || 0;
+
+        if (cantidadBTC <= 0) {
+            showNotification('Ingresa la cantidad de BTC', 'error');
+            return;
+        }
+        if (montoUSD <= 0) {
+            showNotification('Ingresa el monto en USD', 'error');
+            return;
+        }
+
+        appData.bitcoin.compras.push({ fecha, cantidadBTC, montoUSD });
+
+        // Limpiar formulario
+        document.getElementById('btcCantidad').value = '';
+        document.getElementById('btcMontoUSD').value = '';
+        document.getElementById('btcFecha').value = new Date().toISOString().split('T')[0];
+
+        saveData();
+        updateBitcoin();
+        showNotification('Compra de BTC registrada', 'success');
     });
 
     // Auto-calcular totales
     setupAutoCalculations();
 }
+
+// Eliminar gasto individual
+window.eliminarGasto = function(index) {
+    appData.gastosDetalle.splice(index, 1);
+    saveData();
+    updateAll();
+    showNotification('Gasto eliminado', 'success');
+};
 
 function setupAutoCalculations() {
     // Ingresos
@@ -669,35 +1027,6 @@ function setupAutoCalculations() {
         });
     });
 
-    // Inversiones
-    const invInputs = ['btcCapital', 'btcValor', 'ethCapital', 'ethValor', 'sp500Capital', 'sp500Valor', 'oroCapital', 'oroValor'];
-    invInputs.forEach(id => {
-        document.getElementById(id).addEventListener('input', () => {
-            const prefijos = ['btc', 'eth', 'sp500', 'oro'];
-            let totalInvertido = 0;
-            let valorActual = 0;
-
-            prefijos.forEach(prefijo => {
-                const capital = parseFloat(document.getElementById(`${prefijo}Capital`).value) || 0;
-                const valor = parseFloat(document.getElementById(`${prefijo}Valor`).value) || 0;
-                totalInvertido += capital;
-                valorActual += valor;
-
-                const profit = calcularPorcentajeProfit(capital, valor);
-                const profitEl = document.getElementById(`${prefijo}Profit`);
-                profitEl.textContent = formatPercent(profit);
-                profitEl.className = `investment-profit-display ${profit >= 0 ? '' : 'negative'}`;
-            });
-
-            document.getElementById('totalInvertido').textContent = formatCurrency(totalInvertido);
-            document.getElementById('valorActualInversiones').textContent = formatCurrency(valorActual);
-
-            const rentabilidad = totalInvertido > 0 ? ((valorActual - totalInvertido) / totalInvertido) * 100 : 0;
-            const rentEl = document.getElementById('rentabilidadTotal');
-            rentEl.textContent = formatPercent(rentabilidad);
-            rentEl.className = `summary-value ${rentabilidad >= 0 ? 'profit' : 'expense'}`;
-        });
-    });
 }
 
 // ===== METAS FINANCIERAS =====
@@ -754,7 +1083,7 @@ function setupMetas() {
         const actual = parseFloat(document.getElementById('metaActual').value) || 0;
 
         if (!nombre) {
-            showNotification('Ingresa un nombre para la meta', 'error');
+            showNotification('Ingresa un nombre para el objetivo', 'error');
             return;
         }
 
@@ -774,17 +1103,17 @@ function setupMetas() {
         saveData();
         updateMetas();
         modalMeta.classList.add('hidden');
-        showNotification('Meta creada exitosamente', 'success');
+        showNotification('Objetivo creado exitosamente', 'success');
     });
 }
 
 // Funciones globales para metas
 window.eliminarMeta = function(index) {
-    if (confirm('¿Estás seguro de eliminar esta meta?')) {
+    if (confirm('¿Estás seguro de eliminar este objetivo?')) {
         appData.metas.splice(index, 1);
         saveData();
         updateMetas();
-        showNotification('Meta eliminada', 'success');
+        showNotification('Objetivo eliminado', 'success');
     }
 };
 
@@ -803,11 +1132,85 @@ window.agregarAMeta = function(index) {
     updateMetas();
 
     if (appData.metas[index].actual >= appData.metas[index].objetivo) {
-        showNotification('¡Felicidades! Has alcanzado tu meta 🎉', 'success');
+        showNotification('¡Felicidades! Has alcanzado tu objetivo 🎉', 'success');
     } else {
         showNotification(`+${formatCurrency(monto)} agregado`, 'success');
     }
 };
+
+// ===== EXPORTAR / IMPORTAR =====
+function exportData() {
+    const data = JSON.stringify(appData, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'finanzas-pro-backup-' + new Date().toISOString().split('T')[0] + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showNotification('Backup exportado correctamente', 'success');
+}
+
+function importData() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json';
+    input.onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            try {
+                const imported = JSON.parse(event.target.result);
+                if (!imported.ingresos && !imported.gastos && !imported.fondos) {
+                    showNotification('Archivo no válido', 'error');
+                    return;
+                }
+                appData = { ...appData, ...imported };
+                localStorage.setItem(APP_DATA_KEY, JSON.stringify(appData));
+                updateAll();
+                showNotification('Datos importados correctamente', 'success');
+            } catch (err) {
+                showNotification('Error al leer el archivo', 'error');
+            }
+        };
+        reader.readAsText(file);
+    };
+    input.click();
+}
+
+// ===== SETTINGS DROPDOWN =====
+function setupSettings() {
+    const btnSettings = document.getElementById('btnSettings');
+    const dropdown = document.getElementById('settingsDropdown');
+    const btnExportar = document.getElementById('btnExportar');
+    const btnImportar = document.getElementById('btnImportar');
+
+    btnSettings.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dropdown.classList.toggle('hidden');
+    });
+
+    document.addEventListener('click', () => {
+        dropdown.classList.add('hidden');
+    });
+
+    dropdown.addEventListener('click', (e) => {
+        e.stopPropagation();
+    });
+
+    btnExportar.addEventListener('click', () => {
+        dropdown.classList.add('hidden');
+        exportData();
+    });
+
+    btnImportar.addEventListener('click', () => {
+        dropdown.classList.add('hidden');
+        importData();
+    });
+}
 
 // ===== PWA - INSTALACIÓN =====
 let deferredPrompt;
@@ -850,7 +1253,7 @@ window.addEventListener('appinstalled', () => {
 
 // ===== INICIALIZACIÓN =====
 document.addEventListener('DOMContentLoaded', () => {
-    console.log('Iniciando Finanzas Pro v2.0...');
+    console.log('Iniciando Finanzas Pro v3.0...');
 
     // Registrar Service Worker
     if ('serviceWorker' in navigator) {
@@ -866,6 +1269,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupTabs();
     setupFormHandlers();
     setupMetas();
+    setupSettings();
 
     // Actualizar todo
     updateAll();
@@ -881,6 +1285,15 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }, 250);
     });
+
+    // Splash screen fade out
+    setTimeout(() => {
+        const splash = document.getElementById('splashScreen');
+        if (splash) {
+            splash.classList.add('fade-out');
+            setTimeout(() => splash.remove(), 600);
+        }
+    }, 800);
 
     console.log('App lista');
 });
